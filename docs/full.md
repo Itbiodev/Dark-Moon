@@ -755,6 +755,22 @@ API key (Keys and Endpoint, KEY 1): ****
 
 ### II.3.b Generated .opencode.env file
 
+After editing `.opencode.env`, apply the new provider, model or key without re-running the installer:
+
+```bash
+./darkmoon.sh --reload-env
+```
+
+This recreates **only the `opencode` container**, using its installed image (no build or image pull with Compose v2).
+The entrypoint then regenerates `opencode.json` from the new environment. Agents, workflows, reports and sessions
+in bind-mounted folders are kept; **active sessions are interrupted**, so reload between campaigns. Local/custom
+and Azure keys are referenced through `{env:…}`, not copied into `opencode.json`.
+
+Docker Compose reads `env_file` at **container creation**, not on `docker restart`, `docker compose restart` or
+`./darkmoon.sh` agent launches. Those keep the old environment. If using `docker-compose-dev.yml`, run the equivalent
+with that file: `docker compose -f docker-compose-dev.yml up -d --no-deps --no-build --force-recreate --pull never opencode`.
+Do not hand-edit the generated `darkmoon-settings/opencode.json`; it is rewritten at every container start.
+
 **Cloud provider:**
 
 ```env
@@ -848,8 +864,8 @@ A local / custom URL on `*.openai.azure.com`, `*.services.ai.azure.com` or `*.co
 - **Priority:** explicit Azure (`AZURE_RESOURCE_NAME` + `AZURE_MODEL`), then an Azure custom URL, then the local
   provider, then the on-prem Anthropic-compatible endpoint, then the cloud provider.
 - **`OPENCODE_LOCAL_NPM`** accepts only adapters bundled in the opencode binary (nothing is downloaded).
-- **Apply a change** to `.opencode.env` with `docker compose up -d` (the `opencode` container is recreated with the new
-  values; re-running `install.sh` is not needed).
+- **Apply a change** to `.opencode.env` with `./darkmoon.sh --reload-env` (only `opencode` is recreated with the new
+  values; re-running `install.sh` is not needed). Reload between campaigns: active sessions are interrupted.
 
 **On-prem Anthropic-compatible variables:**
 
@@ -1247,8 +1263,6 @@ This script should be used when:
 * performing the **initial installation** of Darkmoon,
 * Docker builds fail unexpectedly,
 * volumes or bind mounts become inconsistent,
-* configuration files were modified,
-* switching **LLM providers or models**,
 * troubleshooting Docker-related issues.
 
 It guarantees that the stack is rebuilt from a **clean state**.
@@ -1277,6 +1291,9 @@ You typically **do not need to run `install.sh`** when modifying:
 * workflows mounted through volumes
 
 These changes are usually applied **live without rebuilding the stack**.
+
+Changing **LLM providers, models or keys** in `.opencode.env` also does not need the installer: use
+`./darkmoon.sh --reload-env` between campaigns ([II.3.b](#ii3b-generated-opencodeenv-file)).
 
 #### Using Docker compose
 
@@ -2608,12 +2625,12 @@ If the list of shipped versions cannot be read, nothing is removed and the log s
 (customised, or the old shipped one still in place under an old `docker-compose.yml`) lists its specialists from the
 `prompt_file` entries of `opencode.json`, reads each agent file with opencode's native `read` and pastes it into the
 `task` prompt. `read` is now limited to opencode's truncated tool outputs for every agent (*Native opencode tools*, in
-V.3.a): `opencode.json`, which holds the key of a local provider, and the agent files are refused, so this dispatch
+V.3.a): `opencode.json` and the agent files are refused, so this dispatch
 cannot run (the old prompt then stops each plane with `AGENT FILE UNREADABLE` or dispatches by name, depending on the
 model). Darkmoon keeps your file unchanged and still writes the `prompt_file` entries, which nothing reads any more
 (strict endpoints such as Azure AI Foundry reject them, as before); the start log says `WARNING: the pentest.md in use
 predates the native agent dispatch ... this compatibility mode no longer works`. The read is not reopened for this
-orchestrator: that would hand the model the provider key and every agent file. Migrate it, before or after the update
+orchestrator: that would hand the model the configuration and every agent file. Migrate it, before or after the update
 (Darkmoon never modifies or deletes your file):
 
 1. keep a copy outside the agents folder (a `.md` file left in `darkmoon-settings/agents/` is loaded as an agent):

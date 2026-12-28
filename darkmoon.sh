@@ -31,6 +31,20 @@ else
 fi
 
 # ------------------------------------------------------------
+# Reload LLM settings without reinstalling. Compose reads env_file only when it
+# creates the container; a restart or `exec` keeps the old environment. The
+# entrypoint re-runs apply-settings.sh with the new values on recreation.
+# ------------------------------------------------------------
+if [[ "${1:-}" == "--reload-env" ]]; then
+  [[ $# -eq 1 ]] || { echo "Usage: $0 --reload-env" >&2; exit 1; }
+  RELOAD_FLAGS=(--no-deps --no-build --force-recreate)
+  # Do not pull a new image just to change settings (Compose v2, pull_policy: always).
+  [[ "${DC[0]}" != "docker" ]] || RELOAD_FLAGS+=(--pull never)
+  echo "Reloading .opencode.env (recreates only opencode; active sessions are interrupted)."
+  exec "${DC[@]}" up -d "${RELOAD_FLAGS[@]}" "$SERVICE"
+fi
+
+# ------------------------------------------------------------
 # --log mode
 # ------------------------------------------------------------
 if [[ "${1:-}" == "--log" ]]; then
@@ -227,7 +241,7 @@ except Exception:
         echo "   Configure a real model, then re-run your campaign:"
         echo "   • Interactive:   ./install.sh --init"
         echo "   • By hand:       set the provider in .opencode.env (docs/full.md, II.3.b), then"
-        echo "                    docker compose up -d --force-recreate opencode"
+        echo "                    ./darkmoon.sh --reload-env (interrupts active sessions)"
         echo ""
       } >&2
       exit 3

@@ -176,10 +176,10 @@ PROVEOF
 )
 elif [ "$USE_LOCAL" = true ]; then
   # Optional API key for authenticated OpenAI-compatible endpoints (Bearer auth).
-  # JSON-escaped via python3 so keys containing quotes/backslashes can't break the config.
+  # As in Azure mode, keep the secret in the runtime environment, not opencode.json.
   LOCAL_API_KEY_OPTION=""
   if [ -n "${OPENCODE_LOCAL_API_KEY:-}" ]; then
-    LOCAL_API_KEY_OPTION=$(OPENCODE_LOCAL_API_KEY="$OPENCODE_LOCAL_API_KEY" python3 -c 'import json,os; print(",\n        \"apiKey\": " + json.dumps(os.environ["OPENCODE_LOCAL_API_KEY"]))')
+    LOCAL_API_KEY_OPTION=$(printf ',\n        "apiKey": "{env:OPENCODE_LOCAL_API_KEY}"')
   fi
   PROVIDER_BLOCK=$(cat <<PROVEOF
 ,
