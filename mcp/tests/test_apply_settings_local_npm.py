@@ -77,6 +77,20 @@ def test_key_rotation_does_not_write_secrets(run_settings):
         assert key not in json.dumps(cfg) and key not in out
 
 
+def test_hosted_modal_uses_the_general_custom_provider(run_settings):
+    cfg, out = run_settings(OPENCODE_LOCAL_PROVIDER_ID="modal", OPENCODE_LOCAL_PROVIDER_NAME="Modal",
+                           OPENCODE_LOCAL_BASE_URL="https://fixture-app.modal.run/v1",
+                           OPENCODE_LOCAL_MODEL="org/fixture-model")
+    assert cfg["model"] == cfg["small_model"] == "modal/org/fixture-model"
+    provider = cfg["provider"]["modal"]
+    assert provider["npm"] == "@ai-sdk/openai-compatible" and provider["name"] == "Modal"
+    assert provider["options"] == {"baseURL": "https://fixture-app.modal.run/v1",
+                                   "apiKey": "{env:OPENCODE_LOCAL_API_KEY}"}
+    assert list(provider["models"]) == ["org/fixture-model"]
+    assert all(agent["model"] == cfg["model"] for agent in cfg["agent"].values())
+    assert "k-test" not in json.dumps(cfg) + out
+
+
 def test_variable_is_ignored_outside_local_mode(run_settings):
     cfg, _ = run_settings(OPENCODE_LOCAL_MODE="false", OPENCODE_LOCAL_NPM="@ai-sdk/openai")
     assert "provider" not in cfg

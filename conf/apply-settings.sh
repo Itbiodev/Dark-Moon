@@ -18,6 +18,9 @@ log()  { echo "[INIT] $*" >&2; }
 OPENROUTER_PROVIDER="${OPENROUTER_PROVIDER:-}"
 OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-}"
 OPENCODE_MODEL="${OPENCODE_MODEL:-}"
+# Optional custom OpenAI-compatible endpoint for the cloud provider (the OPENROUTER_ names are historical;
+# they also configure openai, anthropic, etc.). Without a URL, keep the native catalogue/auth behaviour.
+OPENROUTER_BASE_URL="${OPENROUTER_BASE_URL:-}"
 
 # Local provider vars
 OPENCODE_LOCAL_MODE="${OPENCODE_LOCAL_MODE:-false}"
@@ -26,6 +29,7 @@ OPENCODE_LOCAL_PROVIDER_NAME="${OPENCODE_LOCAL_PROVIDER_NAME:-Local model}"
 OPENCODE_LOCAL_BASE_URL="${OPENCODE_LOCAL_BASE_URL:-}"
 OPENCODE_LOCAL_MODEL="${OPENCODE_LOCAL_MODEL:-}"
 OPENCODE_LOCAL_API_KEY="${OPENCODE_LOCAL_API_KEY:-}"
+LOCAL_KEY_ENV="OPENCODE_LOCAL_API_KEY"
 # AI SDK adapter of the local / custom provider. Default: the generic OpenAI-compatible adapter (chat/completions with
 # max_tokens), right for Ollama, llama.cpp, vLLM, LiteLLM... OpenAI reasoning models reject max_tokens and need the
 # OpenAI adapter (Responses API, max_output_tokens). Azure endpoints get the native Azure mode below without this
@@ -95,7 +99,19 @@ elif [ -n "${ANTHROPIC_BASE_URL:-}" ] && [ -n "${ANTHROPIC_MODEL:-}" ]; then
 elif [ -n "${OPENROUTER_PROVIDER:-}" ] && \
      [ -n "${OPENROUTER_API_KEY:-}" ] && \
      [ -n "${OPENCODE_MODEL:-}" ]; then
-  USE_OPENROUTER=true
+  if [ -n "${OPENROUTER_BASE_URL}" ]; then
+    # An auth entry alone cannot register a provider/model absent from OpenCode's catalogue. Reuse the general
+    # OpenAI-compatible provider block for cloud gateways as well as local servers, without storing their key.
+    USE_LOCAL=true
+    OPENCODE_LOCAL_PROVIDER_ID="${OPENROUTER_PROVIDER}"
+    OPENCODE_LOCAL_PROVIDER_NAME="${OPENROUTER_PROVIDER}"
+    OPENCODE_LOCAL_BASE_URL="${OPENROUTER_BASE_URL}"
+    OPENCODE_LOCAL_MODEL="${OPENCODE_MODEL}"
+    OPENCODE_LOCAL_API_KEY="${OPENROUTER_API_KEY}"
+    LOCAL_KEY_ENV="OPENROUTER_API_KEY"
+  else
+    USE_OPENROUTER=true
+  fi
 fi
 
 if [ "$USE_AZURE" = true ]; then
@@ -105,7 +121,7 @@ if [ "$USE_AZURE" = true ]; then
 elif [ "$USE_LOCAL" = true ]; then
   # Local provider: model string is just the model name (no provider/ prefix)
   FINAL_MODEL="${OPENCODE_LOCAL_PROVIDER_ID}/${OPENCODE_LOCAL_MODEL}"
-  log "Using local provider: ${OPENCODE_LOCAL_PROVIDER_NAME} → model: ${FINAL_MODEL}"
+  log "Using OpenAI-compatible provider: ${OPENCODE_LOCAL_PROVIDER_NAME} → model: ${FINAL_MODEL}"
   log "Base URL: ${OPENCODE_LOCAL_BASE_URL}"
   case "${OPENCODE_LOCAL_NPM}" in
     ""|@ai-sdk/openai-compatible) OPENCODE_LOCAL_NPM="@ai-sdk/openai-compatible" ;;
@@ -179,7 +195,7 @@ elif [ "$USE_LOCAL" = true ]; then
   # As in Azure mode, keep the secret in the runtime environment, not opencode.json.
   LOCAL_API_KEY_OPTION=""
   if [ -n "${OPENCODE_LOCAL_API_KEY:-}" ]; then
-    LOCAL_API_KEY_OPTION=$(printf ',\n        "apiKey": "{env:OPENCODE_LOCAL_API_KEY}"')
+    LOCAL_API_KEY_OPTION=$(printf ',\n        "apiKey": "{env:%s}"' "$LOCAL_KEY_ENV")
   fi
   PROVIDER_BLOCK=$(cat <<PROVEOF
 ,

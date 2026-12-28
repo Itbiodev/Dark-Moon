@@ -780,6 +780,49 @@ OPENCODE_MODEL=claude-opus-4-7
 OPENROUTER_API_KEY=***REMOVED***
 ```
 
+**Modal deployment (local/custom OpenAI-compatible provider mode):**
+
+```env
+OPENCODE_LOCAL_MODE=true
+OPENCODE_LOCAL_PROVIDER_ID=modal
+OPENCODE_LOCAL_PROVIDER_NAME=Modal
+OPENCODE_LOCAL_BASE_URL=https://<your-app>.modal.run/v1
+OPENCODE_LOCAL_MODEL=<your-served-model-id>
+OPENCODE_LOCAL_API_KEY=<modal_token_id>.<modal_token_secret>
+```
+
+Replace the placeholders with your deployment's values. Copy the base URL and **exact served model ID** from its
+working OpenAI-compatible request (your endpoint may use `modal.direct` instead of `modal.run`). Keep the trailing
+`/v1`, but do not append `/chat/completions`. The resulting OpenCode model is `modal/<your-served-model-id>`.
+The key is sent as `Authorization: Bearer …`: use the two **Modal proxy tokens joined by a dot**, not
+deployment-management credentials. Remove any Azure settings that would take priority. Apply edits with
+`./darkmoon.sh --reload-env`; this **recreates** the container and interrupts active sessions. A plain container
+restart keeps the old environment and does not reread `.opencode.env`.
+
+**Custom OpenAI-compatible cloud endpoint (alternative mode, also works for Modal):**
+
+```env
+# Provider ID is your own name for this endpoint, not necessarily a built-in provider.
+OPENCODE_LOCAL_MODE=false
+OPENROUTER_PROVIDER=modal
+OPENCODE_MODEL=<your-served-model-id>
+OPENROUTER_BASE_URL=https://<your-app>.modal.run/v1
+OPENROUTER_API_KEY=<modal_token_id>.<modal_token_secret>
+```
+
+These `OPENROUTER_` variables are historical names used for **all cloud providers**, not only OpenRouter.
+
+With `OPENROUTER_BASE_URL` set, Darkmoon declares the provider and model explicitly using `@ai-sdk/openai-compatible`
+(`chat/completions`) and references `{env:OPENROUTER_API_KEY}` without writing the key to the generated config or
+auth file. Without a URL, cloud mode keeps OpenCode's native provider catalogue and auth behaviour; an auth entry
+alone cannot register an unknown provider or model. When switching from local mode, remove its variables or set
+`OPENCODE_LOCAL_MODE=false` (and remove any Azure/Anthropic endpoint settings that take priority).
+
+To configure local/custom-URL mode interactively, choose installer option `[2]`,
+then `[3]` Custom URL, or set `OPENCODE_LOCAL_MODE=true`, `OPENCODE_LOCAL_PROVIDER_ID`, `OPENCODE_LOCAL_BASE_URL`,
+`OPENCODE_LOCAL_MODEL` and `OPENCODE_LOCAL_API_KEY`. Neither path requires a model to be in OpenCode's catalogue.
+Apply edits with `./darkmoon.sh --reload-env` between campaigns.
+
 **Local model:**
 
 ```env
@@ -826,6 +869,7 @@ ANTHROPIC_API_KEY=sk-...
 | `OPENROUTER_PROVIDER` | LLM provider name           |
 | `OPENCODE_MODEL`      | Exact model used            |
 | `OPENROUTER_API_KEY`  | Provider API key            |
+| `OPENROUTER_BASE_URL` | Optional OpenAI-compatible base URL: explicitly registers the cloud provider/model, even outside OpenCode's catalogue. Omit for native cloud providers |
 
 **Local model variables:**
 
@@ -837,7 +881,7 @@ ANTHROPIC_API_KEY=sk-...
 | `OPENCODE_LOCAL_BASE_URL`     | OpenAI-compatible endpoint URL            |
 | `OPENCODE_LOCAL_MODEL`        | Model name served by the local server     |
 | `OPENCODE_LOCAL_API_KEY`      | Optional Bearer key of the endpoint       |
-| `OPENCODE_LOCAL_NPM`          | Optional adapter: `@ai-sdk/openai-compatible` (default, `chat/completions` with `max_tokens`) or `@ai-sdk/openai` (Responses API, for OpenAI reasoning models behind OpenAI's own API or an OpenAI-native proxy). Any other value falls back to the default with a warning |
+| `OPENCODE_LOCAL_NPM`          | Optional adapter: `@ai-sdk/openai-compatible` (default, `chat/completions` with `max_tokens`) or `@ai-sdk/openai` (Responses API, for OpenAI reasoning models behind OpenAI's own API or an OpenAI-native proxy). Any other value falls back to the default with a warning. Also applies to a custom cloud `OPENROUTER_BASE_URL` |
 | `OPENCODE_LOCAL_AZURE_NATIVE` | `false` keeps an Azure URL on the generic adapter (see below)   |
 
 **Azure AI Foundry / Azure OpenAI variables (native mode):**
