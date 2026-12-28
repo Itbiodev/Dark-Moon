@@ -755,6 +755,22 @@ API key (Keys and Endpoint, KEY 1): ****
 
 ### II.3.b Generated .opencode.env file
 
+After editing `.opencode.env`, apply the new provider, model or key without re-running the installer:
+
+```bash
+./darkmoon.sh --reload-env
+```
+
+This recreates **only the `opencode` container**, using its installed image (no build or image pull with Compose v2).
+The entrypoint then regenerates `opencode.json` from the new environment. Agents, workflows, reports and sessions
+in bind-mounted folders are kept; **active sessions are interrupted**, so reload between campaigns. Local/custom
+and Azure keys are referenced through `{env:…}`, not copied into `opencode.json`.
+
+Docker Compose reads `env_file` at **container creation**, not on `docker restart`, `docker compose restart` or
+`./darkmoon.sh` agent launches. Those keep the old environment. If using `docker-compose-dev.yml`, run the equivalent
+with that file: `docker compose -f docker-compose-dev.yml up -d --no-deps --no-build --force-recreate --pull never opencode`.
+Do not hand-edit the generated `darkmoon-settings/opencode.json`; it is rewritten at every container start.
+
 **Cloud provider:**
 
 ```env
@@ -763,6 +779,49 @@ OPENROUTER_PROVIDER=anthropic
 OPENCODE_MODEL=claude-opus-4-7
 OPENROUTER_API_KEY=***REMOVED***
 ```
+
+**Modal deployment (local/custom OpenAI-compatible provider mode):**
+
+```env
+OPENCODE_LOCAL_MODE=true
+OPENCODE_LOCAL_PROVIDER_ID=modal
+OPENCODE_LOCAL_PROVIDER_NAME=Modal
+OPENCODE_LOCAL_BASE_URL=https://<your-app>.modal.run/v1
+OPENCODE_LOCAL_MODEL=<your-served-model-id>
+OPENCODE_LOCAL_API_KEY=<modal_token_id>.<modal_token_secret>
+```
+
+Replace the placeholders with your deployment's values. Copy the base URL and **exact served model ID** from its
+working OpenAI-compatible request (your endpoint may use `modal.direct` instead of `modal.run`). Keep the trailing
+`/v1`, but do not append `/chat/completions`. The resulting OpenCode model is `modal/<your-served-model-id>`.
+The key is sent as `Authorization: Bearer …`: use the two **Modal proxy tokens joined by a dot**, not
+deployment-management credentials. Remove any Azure settings that would take priority. Apply edits with
+`./darkmoon.sh --reload-env`; this **recreates** the container and interrupts active sessions. A plain container
+restart keeps the old environment and does not reread `.opencode.env`.
+
+**Custom OpenAI-compatible cloud endpoint (alternative mode, also works for Modal):**
+
+```env
+# Provider ID is your own name for this endpoint, not necessarily a built-in provider.
+OPENCODE_LOCAL_MODE=false
+OPENROUTER_PROVIDER=modal
+OPENCODE_MODEL=<your-served-model-id>
+OPENROUTER_BASE_URL=https://<your-app>.modal.run/v1
+OPENROUTER_API_KEY=<modal_token_id>.<modal_token_secret>
+```
+
+These `OPENROUTER_` variables are historical names used for **all cloud providers**, not only OpenRouter.
+
+With `OPENROUTER_BASE_URL` set, Darkmoon declares the provider and model explicitly using `@ai-sdk/openai-compatible`
+(`chat/completions`) and references `{env:OPENROUTER_API_KEY}` without writing the key to the generated config or
+auth file. Without a URL, cloud mode keeps OpenCode's native provider catalogue and auth behaviour; an auth entry
+alone cannot register an unknown provider or model. When switching from local mode, remove its variables or set
+`OPENCODE_LOCAL_MODE=false` (and remove any Azure/Anthropic endpoint settings that take priority).
+
+To configure local/custom-URL mode interactively, choose installer option `[2]`,
+then `[3]` Custom URL, or set `OPENCODE_LOCAL_MODE=true`, `OPENCODE_LOCAL_PROVIDER_ID`, `OPENCODE_LOCAL_BASE_URL`,
+`OPENCODE_LOCAL_MODEL` and `OPENCODE_LOCAL_API_KEY`. Neither path requires a model to be in OpenCode's catalogue.
+Apply edits with `./darkmoon.sh --reload-env` between campaigns.
 
 **Local model:**
 
@@ -810,6 +869,7 @@ ANTHROPIC_API_KEY=sk-...
 | `OPENROUTER_PROVIDER` | LLM provider name           |
 | `OPENCODE_MODEL`      | Exact model used            |
 | `OPENROUTER_API_KEY`  | Provider API key            |
+| `OPENROUTER_BASE_URL` | Optional OpenAI-compatible base URL: explicitly registers the cloud provider/model, even outside OpenCode's catalogue. Omit for native cloud providers |
 
 **Local model variables:**
 
@@ -821,7 +881,7 @@ ANTHROPIC_API_KEY=sk-...
 | `OPENCODE_LOCAL_BASE_URL`     | OpenAI-compatible endpoint URL            |
 | `OPENCODE_LOCAL_MODEL`        | Model name served by the local server     |
 | `OPENCODE_LOCAL_API_KEY`      | Optional Bearer key of the endpoint       |
-| `OPENCODE_LOCAL_NPM`          | Optional adapter: `@ai-sdk/openai-compatible` (default, `chat/completions` with `max_tokens`) or `@ai-sdk/openai` (Responses API, for OpenAI reasoning models behind OpenAI's own API or an OpenAI-native proxy). Any other value falls back to the default with a warning |
+| `OPENCODE_LOCAL_NPM`          | Optional adapter: `@ai-sdk/openai-compatible` (default, `chat/completions` with `max_tokens`) or `@ai-sdk/openai` (Responses API, for OpenAI reasoning models behind OpenAI's own API or an OpenAI-native proxy). Any other value falls back to the default with a warning. Also applies to a custom cloud `OPENROUTER_BASE_URL` |
 | `OPENCODE_LOCAL_AZURE_NATIVE` | `false` keeps an Azure URL on the generic adapter (see below)   |
 
 **Azure AI Foundry / Azure OpenAI variables (native mode):**
@@ -848,8 +908,8 @@ A local / custom URL on `*.openai.azure.com`, `*.services.ai.azure.com` or `*.co
 - **Priority:** explicit Azure (`AZURE_RESOURCE_NAME` + `AZURE_MODEL`), then an Azure custom URL, then the local
   provider, then the on-prem Anthropic-compatible endpoint, then the cloud provider.
 - **`OPENCODE_LOCAL_NPM`** accepts only adapters bundled in the opencode binary (nothing is downloaded).
-- **Apply a change** to `.opencode.env` with `docker compose up -d` (the `opencode` container is recreated with the new
-  values; re-running `install.sh` is not needed).
+- **Apply a change** to `.opencode.env` with `./darkmoon.sh --reload-env` (only `opencode` is recreated with the new
+  values; re-running `install.sh` is not needed). Reload between campaigns: active sessions are interrupted.
 
 **On-prem Anthropic-compatible variables:**
 
@@ -1247,8 +1307,6 @@ This script should be used when:
 * performing the **initial installation** of Darkmoon,
 * Docker builds fail unexpectedly,
 * volumes or bind mounts become inconsistent,
-* configuration files were modified,
-* switching **LLM providers or models**,
 * troubleshooting Docker-related issues.
 
 It guarantees that the stack is rebuilt from a **clean state**.
@@ -1277,6 +1335,9 @@ You typically **do not need to run `install.sh`** when modifying:
 * workflows mounted through volumes
 
 These changes are usually applied **live without rebuilding the stack**.
+
+Changing **LLM providers, models or keys** in `.opencode.env` also does not need the installer: use
+`./darkmoon.sh --reload-env` between campaigns ([II.3.b](#ii3b-generated-opencodeenv-file)).
 
 #### Using Docker compose
 
@@ -2608,12 +2669,12 @@ If the list of shipped versions cannot be read, nothing is removed and the log s
 (customised, or the old shipped one still in place under an old `docker-compose.yml`) lists its specialists from the
 `prompt_file` entries of `opencode.json`, reads each agent file with opencode's native `read` and pastes it into the
 `task` prompt. `read` is now limited to opencode's truncated tool outputs for every agent (*Native opencode tools*, in
-V.3.a): `opencode.json`, which holds the key of a local provider, and the agent files are refused, so this dispatch
+V.3.a): `opencode.json` and the agent files are refused, so this dispatch
 cannot run (the old prompt then stops each plane with `AGENT FILE UNREADABLE` or dispatches by name, depending on the
 model). Darkmoon keeps your file unchanged and still writes the `prompt_file` entries, which nothing reads any more
 (strict endpoints such as Azure AI Foundry reject them, as before); the start log says `WARNING: the pentest.md in use
 predates the native agent dispatch ... this compatibility mode no longer works`. The read is not reopened for this
-orchestrator: that would hand the model the provider key and every agent file. Migrate it, before or after the update
+orchestrator: that would hand the model the configuration and every agent file. Migrate it, before or after the update
 (Darkmoon never modifies or deletes your file):
 
 1. keep a copy outside the agents folder (a `.md` file left in `darkmoon-settings/agents/` is loaded as an agent):

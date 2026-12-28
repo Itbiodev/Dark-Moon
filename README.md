@@ -156,6 +156,30 @@ cd Dark-Moon
 
 Supports **cloud providers** (Anthropic, OpenAI, OpenRouter…), **local models** (Ollama, llama.cpp, any OpenAI-compatible URL) and **Azure AI Foundry / Azure OpenAI** in native mode ([configuration](docs/full.md#ii3c-role-of-the-variables); which models finish a campaign: [Compatible Models & Hardware](docs/full.md#ii3d-compatible-models--hardware)).
 
+**Changed `.opencode.env`?** Run `./darkmoon.sh --reload-env` between campaigns — no reinstall or rebuild. It recreates
+only `opencode` with the new values, keeps bind-mounted data and uses the installed image (Compose v2: no pull).
+Active sessions are interrupted; a plain container restart does **not** reread the file.
+[Details](docs/full.md#ii3b-generated-opencodeenv-file).
+
+**Modal models:** use local/custom OpenAI-compatible mode in `.opencode.env` (replace every placeholder):
+
+```env
+OPENCODE_LOCAL_MODE=true
+OPENCODE_LOCAL_PROVIDER_ID=modal
+OPENCODE_LOCAL_PROVIDER_NAME=Modal
+OPENCODE_LOCAL_BASE_URL=https://<your-app>.modal.run/v1
+OPENCODE_LOCAL_MODEL=<your-served-model-id>
+OPENCODE_LOCAL_API_KEY=<modal_token_id>.<modal_token_secret>
+```
+
+Use your deployment's actual hostname (`modal.run` or `modal.direct`), keep the trailing `/v1`, and join the two
+**Modal proxy tokens with a dot** for the Bearer key. Apply edits with `./darkmoon.sh --reload-env` (container
+recreation, not a plain restart). The model becomes `modal/<your-served-model-id>`.
+
+For the alternative cloud-mode path, set `OPENROUTER_BASE_URL` alongside the cloud provider ID, model and key.
+Darkmoon explicitly registers custom providers/models instead of requiring them in OpenCode's catalogue.
+[Configuration examples](docs/full.md#ii3b-generated-opencodeenv-file).
+
 > **Re-running `install.sh` on an existing install** lists what the rebuild would delete (custom or modified agents included), asks `Continue? [y/N]` (default No), and on yes moves `data`, `darkmoon-settings` and `workflows` to timestamped `*.backup-<date>` folders instead of deleting them. Unattended: `./install.sh --yes` or `DARKMOON_ASSUME_YES=1`. [Details](docs/full.md#re-running-installsh-on-an-existing-install).
 
 Then run your first assessment and watch it live (`--log` streams the session's commands while they run):

@@ -45,7 +45,8 @@ def test_default_stays_openai_compatible(run_settings):
     cfg, _ = run_settings()
     prov = cfg["provider"]["local"]
     assert prov["npm"] == "@ai-sdk/openai-compatible"
-    assert prov["options"] == {"baseURL": "https://llm.example.com/v1", "apiKey": "k-test"}
+    assert prov["options"] == {"baseURL": "https://llm.example.com/v1", "apiKey": "{env:OPENCODE_LOCAL_API_KEY}"}
+    assert "k-test" not in json.dumps(cfg)
     assert cfg["model"] == "local/gpt-test"
 
 
@@ -62,6 +63,32 @@ def test_unsupported_adapter_falls_back_with_a_warning(run_settings, npm):
     cfg, out = run_settings(OPENCODE_LOCAL_NPM=npm)
     assert cfg["provider"]["local"]["npm"] == "@ai-sdk/openai-compatible"
     assert "is not supported" in out
+
+
+def test_keyless_provider_has_no_api_key_option(run_settings):
+    cfg, _ = run_settings(OPENCODE_LOCAL_API_KEY="")
+    assert cfg["provider"]["local"]["options"] == {"baseURL": "https://llm.example.com/v1"}
+
+
+def test_key_rotation_does_not_write_secrets(run_settings):
+    for key in ['first-secret', 'rotated-"secret\\\\value']:
+        cfg, out = run_settings(OPENCODE_LOCAL_API_KEY=key)
+        assert cfg["provider"]["local"]["options"]["apiKey"] == "{env:OPENCODE_LOCAL_API_KEY}"
+        assert key not in json.dumps(cfg) and key not in out
+
+
+def test_hosted_modal_uses_the_general_custom_provider(run_settings):
+    cfg, out = run_settings(OPENCODE_LOCAL_PROVIDER_ID="modal", OPENCODE_LOCAL_PROVIDER_NAME="Modal",
+                           OPENCODE_LOCAL_BASE_URL="https://fixture-app.modal.run/v1",
+                           OPENCODE_LOCAL_MODEL="org/fixture-model")
+    assert cfg["model"] == cfg["small_model"] == "modal/org/fixture-model"
+    provider = cfg["provider"]["modal"]
+    assert provider["npm"] == "@ai-sdk/openai-compatible" and provider["name"] == "Modal"
+    assert provider["options"] == {"baseURL": "https://fixture-app.modal.run/v1",
+                                   "apiKey": "{env:OPENCODE_LOCAL_API_KEY}"}
+    assert list(provider["models"]) == ["org/fixture-model"]
+    assert all(agent["model"] == cfg["model"] for agent in cfg["agent"].values())
+    assert "k-test" not in json.dumps(cfg) + out
 
 
 def test_variable_is_ignored_outside_local_mode(run_settings):
